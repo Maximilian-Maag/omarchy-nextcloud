@@ -3,7 +3,18 @@
 An [Omarchy](https://omarchy.org/) shell plugin that integrates the Nextcloud
 desktop client into the Hyprland bar.
 
-![status: bar widget showing Nextcloud sync state]
+| Field | Value |
+|-------|-------|
+| Plugin id | `maximilian-maag.nextcloud` |
+| Kind | `bar-widget` — entry point `Panel.qml` |
+| Licence | MIT |
+| Requires | Omarchy with Quickshell ≥ 0.3.1, and the `nextcloud-client` package |
+
+Check it before installing (the same schema checks the shell runs at load time):
+
+```bash
+omarchy plugin validate .
+```
 
 ## What it does
 
@@ -26,6 +37,9 @@ desktop client into the Hyprland bar.
 ## Installation
 
 ### From git (recommended)
+
+The bar widget is the whole plugin, so the plugin manager installs it without
+an install script:
 
 ```bash
 omarchy plugin add https://github.com/Maximilian-Maag/omarchy-nextcloud.git --enable
@@ -61,6 +75,12 @@ Omarchy handles Dropbox. No extra configuration needed.
 omarchy plugin remove maximilian-maag.nextcloud
 ```
 
-## License
+If you installed it by hand, `install.sh --uninstall` reverses that too: the
+plugin copy (only when its manifest is this plugin's), the widget's entries in
+`shell.json`, the tray-suppression entry that existed because the widget replaced
+the client's SNI icon, and the autostart entry carrying this script's own `Exec`
+line. The Nextcloud client itself is untouched.
 
-MIT
+## Licence
+
+MIT — see [LICENSE](LICENSE).
