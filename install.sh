@@ -14,7 +14,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHELL_JSON="$HOME/.config/omarchy/shell.json"
 
 ASSUME_YES=0
-[[ "${1:-}" == "--yes" ]] && ASSUME_YES=1
+UNINSTALL=0
+case "${1:-}" in
+  --yes)       ASSUME_YES=1 ;;
+  --uninstall) UNINSTALL=1 ;;
+  --help|-h)
+    echo "Usage: bash install.sh [--yes|--uninstall]"
+    echo "  (no flag)   ask where the widget goes, then install"
+    echo "  --yes       place it in the right section without asking"
+    echo "  --uninstall remove the plugin and the two changes it made to your config"
+    exit 0 ;;
+esac
 
 # ── helpers ────────────────────────────────────────────────────────────────────
 info()    { echo "  [nextcloud] $*"; }
@@ -23,6 +33,76 @@ fail()    { echo "  [nextcloud] ✗ $*" >&2; exit 1; }
 
 command -v omarchy >/dev/null 2>&1 || fail "omarchy not found — is this an Omarchy system?"
 command -v python3 >/dev/null 2>&1 || fail "python3 not found"
+
+AUTOSTART_DIR="$HOME/.config/autostart"
+AUTOSTART_FILE="$AUTOSTART_DIR/Nextcloud.desktop"
+
+warn() { echo "  [nextcloud] ! $*" >&2; }
+
+# Remove only what this script added, and only when it is still ours: the plugin
+# copy (identified by the id in its manifest), the widget's entries in shell.json,
+# the tray suppression that exists because the widget replaced the SNI icon, and
+# the autostart entry carrying our own Exec line. Anything else in those files is
+# somebody's configuration and stays.
+uninstall() {
+  if [[ -f "$DEST/manifest.json" ]] && grep -q "\"id\": \"$PLUGIN_ID\"" "$DEST/manifest.json"; then
+    omarchy plugin disable "$PLUGIN_ID" >/dev/null 2>&1 || true
+    rm -rf "$DEST"
+    success "removed $DEST"
+  elif [[ -e "$DEST" ]]; then
+    warn "$DEST is not this plugin — left alone."
+  fi
+
+  if [[ -f "$SHELL_JSON" ]]; then
+    python3 - "$SHELL_JSON" "$PLUGIN_ID" << 'PYEOF'
+import json, sys
+path, plugin_id = sys.argv[1], sys.argv[2]
+with open(path) as f:
+    d = json.load(f)
+changed = False
+layout = d.get("bar", {}).get("layout", {})
+for section, entries in list(layout.items()):
+    kept = [e for e in entries if e.get("id") != plugin_id]
+    if len(kept) != len(entries):
+        layout[section] = kept
+        changed = True
+for entry in layout.get("right", []):
+    # The install hid the client's SNI entry because the widget made it redundant;
+    # with the widget gone the icon must come back.
+    if entry.get("id") == "omarchy.tray" and "Nextcloud" in entry.get("hidden", []):
+        entry["hidden"].remove("Nextcloud")
+        if not entry["hidden"]:
+            entry.pop("hidden")
+        changed = True
+plugins = d.get("plugins")
+if isinstance(plugins, list):
+    kept = [p for p in plugins if p.get("id") != plugin_id]
+    if len(kept) != len(plugins):
+        d["plugins"] = kept
+        changed = True
+if changed:
+    with open(path, "w") as f:
+        json.dump(d, f, indent=2)
+        f.write("\n")
+    print("  [nextcloud] took the widget out of shell.json")
+else:
+    print("  [nextcloud] shell.json had nothing of ours")
+PYEOF
+  fi
+
+  if [[ -f "$AUTOSTART_FILE" ]] && grep -q "nextcloud --background" "$AUTOSTART_FILE"; then
+    rm -f "$AUTOSTART_FILE"
+    success "removed $AUTOSTART_FILE"
+  fi
+
+  echo ""
+  success "Done. The Nextcloud client is untouched; run 'nextcloud --background &' yourself if you want it."
+}
+
+if (( UNINSTALL )); then
+  uninstall
+  exit 0
+fi
 
 # ── copy plugin files ──────────────────────────────────────────────────────────
 info "Installing plugin to $DEST"
@@ -94,9 +174,6 @@ success "Tray SNI entry suppressed."
 
 # ── autostart tweak ────────────────────────────────────────────────────────────
 # Ensure Nextcloud starts silently at login with --background.
-AUTOSTART_DIR="$HOME/.config/autostart"
-AUTOSTART_FILE="$AUTOSTART_DIR/Nextcloud.desktop"
-
 if [[ ! -f "$AUTOSTART_FILE" ]]; then
   info "Creating Nextcloud autostart entry…"
   mkdir -p "$AUTOSTART_DIR"
