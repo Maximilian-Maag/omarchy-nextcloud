@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import qs.Commons
+import qs.Commons as Commons
 
 // Nextcloud logo: a simple cloud glyph drawn with QtQuick Shapes.
 // Uses the same pattern as the built-in DropboxIcon so it blends naturally
@@ -9,7 +10,7 @@ Item {
   id: root
 
   property real iconSize: Style.font.icon
-  property color color: Color.foreground
+  property color color: Commons.Color.foreground
 
   width: iconSize
   height: iconSize * 0.75
